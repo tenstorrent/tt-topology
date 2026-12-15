@@ -399,6 +399,7 @@ jobs:
           ls -l publish
 
       - name: Publish the Ubuntu 22.04 package (jammy)
+        id: publish-jammy
         uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
         with:
           files: publish/*-ubuntu-22.04.deb
@@ -407,8 +408,11 @@ jobs:
           service-account: tt-github-action
           cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
 
+      # Run noble after a failed jammy publish only when the jammy scan was
+      # clean (re-run after a partial publish). A scan finding or scan error
+      # in jammy stops noble.
       - name: Publish the Ubuntu 24.04 package (noble)
-        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.target.outcome == 'success' && steps.publish-jammy.outputs.scan-status == 'clean' }}
         uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
         with:
           files: publish/*-ubuntu-24.04.deb
