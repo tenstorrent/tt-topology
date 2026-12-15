@@ -398,6 +398,18 @@ jobs:
           done
           ls -l publish
 
+      # Scan both packages before any publish. A finding or a scan error
+      # fails this step, and then nothing is published.
+      - name: Scan the Ubuntu 22.04 and 24.04 packages for secrets
+        id: scan-all
+        uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
+        with:
+          files: |
+            publish/*-ubuntu-22.04.deb
+            publish/*-ubuntu-24.04.deb
+          scan-only: true
+          cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
+
       - name: Publish the Ubuntu 22.04 package (jammy)
         id: publish-jammy
         uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
@@ -408,11 +420,11 @@ jobs:
           service-account: tt-github-action
           cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
 
-      # Run noble after a failed jammy publish only when the jammy scan was
-      # clean (re-run after a partial publish). A scan finding or scan error
-      # in jammy stops noble.
+      # Both packages are scanned first (scan-all). Nothing is published if a
+      # package has a finding or the scan has an error. Noble still runs after
+      # a failed jammy publish, but only for the re-run case (clean jammy scan).
       - name: Publish the Ubuntu 24.04 package (noble)
-        if: ${{ !cancelled() && steps.target.outcome == 'success' && steps.publish-jammy.outputs.scan-status == 'clean' }}
+        if: ${{ !cancelled() && steps.target.outcome == 'success' && steps.scan-all.outcome == 'success' && steps.publish-jammy.outputs.scan-status == 'clean' }}
         uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
         with:
           files: publish/*-ubuntu-24.04.deb
