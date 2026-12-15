@@ -404,7 +404,7 @@ jobs:
           files: publish/*-ubuntu-22.04.deb
           repository: ${{ steps.target.outputs.repository }}
           deb-distributions: ubuntu/jammy
-          service-account: gha-tt-topology
+          service-account: tt-github-action
           cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
 
       - name: Publish the Ubuntu 24.04 package (noble)
@@ -414,7 +414,7 @@ jobs:
           files: publish/*-ubuntu-24.04.deb
           repository: ${{ steps.target.outputs.repository }}
           deb-distributions: ubuntu/noble
-          service-account: gha-tt-topology
+          service-account: tt-github-action
           cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
 
   ###
