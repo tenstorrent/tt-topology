@@ -408,6 +408,7 @@ jobs:
           cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
 
       - name: Publish the Ubuntu 24.04 package (noble)
+        if: ${{ !cancelled() && steps.target.outcome == 'success' }}
         uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
         with:
           files: publish/*-ubuntu-24.04.deb
