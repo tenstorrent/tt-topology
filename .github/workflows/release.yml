@@ -345,6 +345,78 @@ jobs:
           prerelease: false
 
   ###
+  # Publish the .deb files to Cloudsmith (after the secrets scan)
+  ###
+  publish-to-cloudsmith:
+    name: Publish .deb files to Cloudsmith
+    needs:
+      - versionchange
+      - generate-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write  # Cloudsmith and Cycode OIDC sign-in
+    steps:
+      - name: Choose the Cloudsmith repository from the release tag
+        id: target
+        env:
+          RELEASE_TAG: v${{ needs.versionchange.outputs.package_version_new }}
+        run: |
+          set -euo pipefail
+          # X.Y.Z (optional leading v) is final: main. X.Y.Z-suffix: testing.
+          if [[ "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            repository=main
+          elif [[ "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
+            repository=testing
+          else
+            echo "::error::Release tag '${RELEASE_TAG}' is not X.Y.Z or X.Y.Z-suffix"
+            exit 1
+          fi
+          echo "Release tag ${RELEASE_TAG}: Cloudsmith repository ${repository}"
+          echo "repository=${repository}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download the built .deb files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*.deb"
+          path: debs
+
+      - name: Stage the .deb files with unique names
+        run: |
+          set -euo pipefail
+          # Each artifact is a folder that holds one .deb file. The file
+          # names are equal in all folders, so use the artifact name.
+          mkdir -p publish
+          for d in debs/*.deb; do
+            mv -v -- "${d}"/*.deb "publish/$( basename "${d}" )"
+          done
+          for f in publish/*.deb; do
+            case "${f}" in
+              *-ubuntu-22.04.deb | *-ubuntu-24.04.deb) ;;
+              *) echo "::warning::${f} has no Ubuntu release (22.04 or 24.04) in its name. Not published." ;;
+            esac
+          done
+          ls -l publish
+
+      - name: Publish the Ubuntu 22.04 package (jammy)
+        uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
+        with:
+          files: publish/*-ubuntu-22.04.deb
+          repository: ${{ steps.target.outputs.repository }}
+          deb-distributions: ubuntu/jammy
+          service-account: gha-tt-topology
+          cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
+
+      - name: Publish the Ubuntu 24.04 package (noble)
+        uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
+        with:
+          files: publish/*-ubuntu-24.04.deb
+          repository: ${{ steps.target.outputs.repository }}
+          deb-distributions: ubuntu/noble
+          service-account: gha-tt-topology
+          cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
+
+  ###
   # Merge back
   ###
   mergeback:
