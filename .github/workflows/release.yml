@@ -345,6 +345,95 @@ jobs:
           prerelease: false
 
   ###
+  # Publish the .deb files to Cloudsmith (after the secrets scan)
+  ###
+  publish-to-cloudsmith:
+    name: Publish .deb files to Cloudsmith
+    needs:
+      - versionchange
+      - generate-release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write  # Cloudsmith and Cycode OIDC sign-in
+    steps:
+      - name: Choose the Cloudsmith repository from the release tag
+        id: target
+        env:
+          RELEASE_TAG: v${{ needs.versionchange.outputs.package_version_new }}
+        run: |
+          set -euo pipefail
+          # X.Y.Z (optional leading v) is final: main. X.Y.Z-suffix: testing.
+          if [[ "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            repository=main
+          elif [[ "${RELEASE_TAG}" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+-[0-9A-Za-z.-]+$ ]]; then
+            repository=testing
+          else
+            echo "::error::Release tag '${RELEASE_TAG}' is not X.Y.Z or X.Y.Z-suffix"
+            exit 1
+          fi
+          echo "Release tag ${RELEASE_TAG}: Cloudsmith repository ${repository}"
+          echo "repository=${repository}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download the built .deb files
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*.deb"
+          path: debs
+
+      - name: Stage the .deb files with unique names
+        run: |
+          set -euo pipefail
+          # Each artifact is a folder that holds one .deb file. The file
+          # names are equal in all folders, so use the artifact name.
+          mkdir -p publish
+          for d in debs/*.deb; do
+            mv -v -- "${d}"/*.deb "publish/$( basename "${d}" )"
+          done
+          for f in publish/*.deb; do
+            case "${f}" in
+              *-ubuntu-22.04.deb | *-ubuntu-24.04.deb) ;;
+              *) echo "::warning::${f} has no Ubuntu release (22.04 or 24.04) in its name. Not published." ;;
+            esac
+          done
+          ls -l publish
+
+      # Scan both packages before any publish. A finding or a scan error
+      # fails this step, and then nothing is published.
+      - name: Scan the Ubuntu 22.04 and 24.04 packages for secrets
+        id: scan-all
+        uses: tenstorrent/.github/actions/cloudsmith-publish@cloudsmith-publish-v1.0.0 # immutable release, commit c41f678bb8c7b4b4be479e096e7c416a53b6f2d0
+        with:
+          files: |
+            publish/*-ubuntu-22.04.deb
+            publish/*-ubuntu-24.04.deb
+          scan-only: true
+          cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
+
+      - name: Publish the Ubuntu 22.04 package (jammy)
+        id: publish-jammy
+        uses: tenstorrent/.github/actions/cloudsmith-publish@cloudsmith-publish-v1.0.0 # immutable release, commit c41f678bb8c7b4b4be479e096e7c416a53b6f2d0
+        with:
+          files: publish/*-ubuntu-22.04.deb
+          repository: ${{ steps.target.outputs.repository }}
+          deb-distributions: ubuntu/jammy
+          service-account: tt-github-action
+          cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
+
+      # Both packages are scanned first (scan-all). Nothing is published if a
+      # package has a finding or the scan has an error. Noble still runs after
+      # a failed jammy publish, but only for the re-run case (clean jammy scan).
+      - name: Publish the Ubuntu 24.04 package (noble)
+        if: ${{ !cancelled() && steps.target.outcome == 'success' && steps.scan-all.outcome == 'success' && steps.publish-jammy.outputs.scan-status == 'clean' }}
+        uses: tenstorrent/.github/actions/cloudsmith-publish@cloudsmith-publish-v1.0.0 # immutable release, commit c41f678bb8c7b4b4be479e096e7c416a53b6f2d0
+        with:
+          files: publish/*-ubuntu-24.04.deb
+          repository: ${{ steps.target.outputs.repository }}
+          deb-distributions: ubuntu/noble
+          service-account: tt-github-action
+          cycode-client-id: ${{ vars.CYCODE_CLIENT_ID }}
+
+  ###
   # Merge back
   ###
   mergeback:
