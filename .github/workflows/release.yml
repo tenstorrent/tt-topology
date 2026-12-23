@@ -402,7 +402,7 @@ jobs:
       # fails this step, and then nothing is published.
       - name: Scan the Ubuntu 22.04 and 24.04 packages for secrets
         id: scan-all
-        uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
+        uses: tenstorrent/.github/actions/cloudsmith-publish@cloudsmith-publish-v1.0.0 # immutable release, commit c41f678bb8c7b4b4be479e096e7c416a53b6f2d0
         with:
           files: |
             publish/*-ubuntu-22.04.deb
@@ -412,7 +412,7 @@ jobs:
 
       - name: Publish the Ubuntu 22.04 package (jammy)
         id: publish-jammy
-        uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
+        uses: tenstorrent/.github/actions/cloudsmith-publish@cloudsmith-publish-v1.0.0 # immutable release, commit c41f678bb8c7b4b4be479e096e7c416a53b6f2d0
         with:
           files: publish/*-ubuntu-22.04.deb
           repository: ${{ steps.target.outputs.repository }}
@@ -425,7 +425,7 @@ jobs:
       # a failed jammy publish, but only for the re-run case (clean jammy scan).
       - name: Publish the Ubuntu 24.04 package (noble)
         if: ${{ !cancelled() && steps.target.outcome == 'success' && steps.scan-all.outcome == 'success' && steps.publish-jammy.outputs.scan-status == 'clean' }}
-        uses: tenstorrent/.github/actions/package-publish@package-publish-v1.0.0
+        uses: tenstorrent/.github/actions/cloudsmith-publish@cloudsmith-publish-v1.0.0 # immutable release, commit c41f678bb8c7b4b4be479e096e7c416a53b6f2d0
         with:
           files: publish/*-ubuntu-24.04.deb
           repository: ${{ steps.target.outputs.repository }}
